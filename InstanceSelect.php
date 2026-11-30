@@ -21,6 +21,8 @@ class InstanceSelect extends AbstractExternalModule
 {
     const TAG_AUTOSELECT = '@INSTANCESELECT-AUTOCOMPLETE';
     const VALUE_SEPARATOR = '.'; // e.g. for arm.record, or event.instance
+    const NO_INSTANCES_MESSAGE = 'No instances to select';
+
     protected static $Tags = array(
         '@EVENTINSTANCE' =>
             'Specify the unique event name of a repeating event and the select list will show instances of the specified event for the current record:<br>* @EVENTINSTANCE=myeventname_arm_n : Select an instance of myeventname_arm_n<br>If the event is not a repeating event then the action tag will be ignored and you will see only the unvalidated text field.'
@@ -112,8 +114,7 @@ class InstanceSelect extends AbstractExternalModule
     }
 
     protected function insertJS() {
-        $parent_instance = ($_GET['parent_instance'] == null
-            || empty($_GET['parent_instance'])) ? -1 : $this->escape($_GET['parent_instance']);
+        $this->initializeJavascriptModuleObject();
         ?>
         <div class='em-instance-select-ac-template nowrap d-none' style='max-width:95%;'>
         <input role='combobox' type='text' class='x-form-text x-form-field rc-autocomplete' id='rc-ac-input_$name' aria-labelledby='$ariaLabelledBy'
@@ -121,57 +122,85 @@ class InstanceSelect extends AbstractExternalModule
         ><img class='rc-autocomplete' src='<?=APP_PATH_IMAGES?>arrow_state_grey_expanded.png' data-rc-lang-attrs='alt=data_entry_444' alt='<?=$this->escape(\RCView::tt_js("data_entry_444"))?>'></button></div>
 
         <script type='text/javascript'>
-        $(document).ready(function() {
-            var taggedFields = <?php print json_encode($this->taggedFields); ?>;
-            // Loop through each field_name and disable with message if no instances to select
-            $(taggedFields).each(function(i, taggedField) {
-                let elem = $('[name='+taggedField.name+']:first');
-                let currentValue = $(elem).val();
-                if ($(elem).is('select')) {
-                    // on DE form already rendered as a select from updated $Proj->metadata
-                } else {
+            // Instance Select
+            $(function(){
+                var module = <?=$this->getJavascriptModuleObjectName()?>;
+
+                module.is_survey = <?= ($this->isSurvey) ? 1 : 0 ?>;
+                module.taggedFields = <?= json_encode($this->taggedFields); ?>;
+
+                module.after_render = function(action) {
+                    // check through tagged fields and update option labels if empty due to mlm
+                    $(module.taggedFields).each(function(i, taggedField) {
+                        let thisSelectOptions = $('select[name='+taggedField.name+'] option');
+                        thisSelectOptions.each(function() {
+                            if ($(this).val() == '') return;
+                            let option_label = $(this).text();
+                            let piping_label = $(this).attr('data-piping-label-html');
+                            if (option_label=='' && piping_label!=='') {
+                                $(this).text(piping_label);
+                            }                            
+                        });
+                        $('select[name='+taggedField.name+']').trigger('change');
+                    });
+                };
+
+                module.afterRender(module.after_render);
+
+                module.convert_tagged_field = function(taggedField) {
                     // on survey form initial render is text input so convert to select
+                    let elem = $('[name='+taggedField.name+']:first');
+                    let currentValue = $(elem).val();
+                                        
                     var replaceField = $('<select name="'+taggedField.name+'" style="max-width:90%;">');
                     // Make a select list with the appropriate options
                     replaceField.append($("<option>"));
-                    // pick up parent instance from URL, possibly set by companion EM InstanceTable
-                    var parent_instance = <?=$parent_instance?>;
-                    var parent_selected = false;
                     for (var optVal in taggedField.choices) {
-                        if (optVal==currentValue || optVal==parent_instance.toString()) {
-                            replaceField.append($("<option>").attr('value',optVal).text(taggedField.choices[optVal]).prop('selected', true));
-                            parent_selected = true;
+                        let optLbl = taggedField.choices[optVal];
+                        if (optVal==currentValue) {
+                            replaceField.append($("<option>").attr('value',optVal).attr('data-piping-label-html',optLbl).text(optLbl).prop('selected', true));
                         } else {
-                            replaceField.append($("<option>").attr('value',optVal).text(taggedField.choices[optVal]));
-                        }
-                    }
-                    if (!parent_selected) {
-                        if (currentValue) {
-                            replaceField.append($("<option>").attr('value', currentValue).text(currentValue + ': DELETED').prop('selected', true));
-                        } else if (parent_instance !== -1 ){
-                            replaceField.append($("<option>").attr('value', parent_instance).text(parent_instance + ': NEW').prop('selected', true));
+                            replaceField.append($("<option>").attr('value',optVal).attr('data-piping-label-html',optLbl).text(optLbl));
                         }
                     }
 
                     // Replace the field text box input
                     $('input:text[name="' + taggedField.name + '"]').replaceWith(replaceField);
 
+                    // Re-register global change handler for new select and trigger change
+                    const selector = 'select[name="'+taggedField.name+'"]';
+                    updatePipingDropdownsPre('form#form '+selector);
+                    $(selector).trigger('change');
+
                     if (taggedField.autocomplete) {
                         $(replaceField).addClass('rc-autocomplete');
                         let acElem = $('.em-instance-select-ac-template:first').clone().removeClass('d-none');
                         acElem.insertAfter($(replaceField));
                     }
-                }
+                };
 
-                // finally, disable if no instances to select
-                let thisSelectOptions = $('select[name='+taggedField.name+'] option');
-                if (thisSelectOptions.length===1) {
-                    // disable if nothing to select (only the empty option)
-                    $(thisSelectOptions).eq(0).attr('value','').text('No instances to select');
-                    $(thisSelectOptions).parent('select').prop('disabled', true).addClass('disabled');
-                }
+                module.init = function() {
+                    $(module.taggedFields).each(function(i, taggedField) {
+
+                        if (module.is_survey) {
+                            // on survey form initial render is text input so convert to select
+                            module.convert_tagged_field(taggedField);
+                        }
+
+                        // Disable with message if no instances to select (survey and de form)
+                        let thisSelectOptions = $('select[name='+taggedField.name+'] option');
+                        if (thisSelectOptions.length===1) {
+                            // disable if nothing to select (only the empty option)
+                            $(thisSelectOptions).eq(0).attr('value','').text('<?= \REDCap::filterHtml(self::NO_INSTANCES_MESSAGE) ?>');
+                            $(thisSelectOptions).parent('select').prop('disabled', true).addClass('disabled');
+                        }
+                    });
+                };
+
+                $(document).ready(function() {
+                    module.init();
+                });
             });
-        });
         </script>
         <?php
     }

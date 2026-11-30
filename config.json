@@ -1,6 +1,6 @@
 {
 	"name": "Instance Select",
-	"description": "@FORMINSTANCE, @EVENTINSTANCE and $RECORDINSTANCE action tags for unvalidated text fields that enable you to select a specific instance of a repeating form or event for the current record, or another record from the project.<br><br>When the data entry or survey page loads, a tagged text field will be replaced with a select list with options for each instance of the specified form / event for the current record, or project records.",
+	"description": "@FORMINSTANCE, @EVENTINSTANCE and @RECORDINSTANCE action tags for unvalidated text fields that enable you to select a specific instance of a repeating form or event for the current record, or another record from the project.<br><br>When the data entry or survey page loads, a tagged text field will be replaced with a select list with options for each instance of the specified form / event for the current record, or project records.",
 	"namespace": "MCRI\\InstanceSelect",
 	"authors": [
 		{
@@ -9,11 +9,11 @@
 			"institution": "Murdoch Children's Research Institute"
 		}
 	],
-	"framework-version": 16,
+	"framework-version": 17,
     "action-tags": [
         {
             "tag": "@FORMINSTANCE",
-            "description": "Tag a text field to obtain a dropdown list of instances of a repeating form.<br>Specify a repeating form name (e.g. <code>@FORMINSTANCE=myformname</code>) or unique event name/form name pair (e.g. <code>@FORMINSTANCE=myevent_arm_1:myformname</code>) and the select list will show instances of the specified form for the current record."
+            "description": "Tag a text field to obtain a dropdown list of instances of a repeating form.<br>Specify a repeating form name (e.g. <code>@FORMINSTANCE=myformname</code>) or unique event name/form name pair (e.g. <code>@FORMINSTANCE=myevent_arm_1.myformname</code>) and the select list will show instances of the specified form for the current record."
         },
         {
             "tag": "@EVENTINSTANCE",
